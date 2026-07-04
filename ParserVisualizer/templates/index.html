@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ParseVision – Interactive LL(1) Parser Visualizer</title>
+    
+    <!-- Link to Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Link to Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    
+    <!-- vis-network library CDN -->
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    
+    <!-- html2pdf for exporting FIRST/FOLLOW as PDF, canvas to download PNG -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+    <!-- Transparent Loader -->
+    <div id="loader" class="glass-loader">
+        <div class="loader-spinner"></div>
+        <div id="loader-text" class="loader-text">Analyzing LL(1) Grammar...</div>
+    </div>
+
+    <!-- Interface Wrapper -->
+    <div class="wrapper">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="brand">
+                <i class="bi bi-flower1 brand-icon"></i>
+                <div>
+                    <h3>ParseVision</h3>
+                    <span>LL(1) Visualizer</span>
+                </div>
+            </div>
+            
+            <ul class="nav-menu">
+                <li class="nav-item active" data-target="panel-grammar">
+                    <a href="#"><i class="bi bi-input-cursor"></i> <span>Grammar Console</span></a>
+                </li>
+                <li class="nav-item" data-target="panel-cleaning">
+                    <a href="#"><i class="bi bi-arrow-left-right"></i> <span>Transformations</span></a>
+                </li>
+                <li class="nav-item" data-target="panel-firstfollow">
+                    <a href="#"><i class="bi bi-layers-half"></i> <span>FIRST & FOLLOW</span></a>
+                </li>
+                <li class="nav-item" data-target="panel-table">
+                    <a href="#"><i class="bi bi-grid-3x3"></i> <span>Parsing Table</span></a>
+                </li>
+                <li class="nav-item" data-target="panel-parser">
+                    <a href="#"><i class="bi bi-play-circle"></i> <span>Simulation Lab</span></a>
+                </li>
+                <li class="nav-item" data-target="panel-diagrams">
+                    <a href="#"><i class="bi bi-graph-up-arrow"></i> <span>Diagram Hub</span></a>
+                </li>
+            </ul>
+            
+            <div class="sidebar-footer">
+                ParseVision Engine v1.0.0
+            </div>
+        </aside>
+        
+        <!-- Main Workspace -->
+        <main class="main-content">
+            
+            <!-- Global Glass Header -->
+            <header class="glass-header">
+                <div class="header-title">
+                    <h1 id="current-title">Grammar Input Console</h1>
+                    <p id="current-subtitle">Input your custom grammar rules or load a sample grammar to generate the parse engine.</p>
+                </div>
+                <div>
+                    <button class="btn-glass" id="btn-quick-sample" data-bs-toggle="modal" data-bs-target="#samplesModal">
+                        <i class="bi bi-journal-text text-pink"></i> Load Sample Grammar
+                    </button>
+                </div>
+            </header>
+            
+            <!-- Metrics Statistics Dashboard -->
+            <div class="stat-grid">
+                <div class="stat-card">
+                    <div class="stat-icon pink">
+                        <i class="bi bi-node-plus-fill"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h5>Rules Count</h5>
+                        <h2 id="metric-rules">-</h2>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon purple">
+                        <i class="bi bi-braces"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h5>Non-Terminals</h5>
+                        <h2 id="metric-nts">-</h2>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon cyan">
+                        <i class="bi bi-hash"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h5>Terminals</h5>
+                        <h2 id="metric-terms">-</h2>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon pink">
+                        <i class="bi bi-speedometer2"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h5>Analyze Time</h5>
+                        <h2 id="metric-time">-</h2>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon purple">
+                        <i class="bi bi-cpu"></i>
+                    </div>
+                    <div class="stat-info">
+                        <h5>Memory Usage</h5>
+                        <h2 id="metric-mem">-</h2>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 1: GRAMMAR INPUT -->
+            <div id="panel-grammar" class="app-panel active">
+                <div class="glass-card">
+                    <h4><i class="bi bi-pencil-square"></i> Configure Grammar Rules</h4>
+                    <p class="text-mutated mb-3">
+                        Format rules as: <code>LHS -> RHS</code>. Separate productions with <code>|</code>. Epsilon can be written as <code>ε</code> or <code>epsilon</code>. 
+                        Whitespace separating tokens is highly recommended (e.g. <code>E -> E + T</code>).
+                    </p>
+                    
+                    <div class="row">
+                        <div class="col-md-7 mb-3">
+                            <label class="form-label font-bold text-white mb-2">Grammar Input Editor</label>
+                            <textarea class="form-input text-pink" id="grammar-editor" placeholder="E -> E + T | T&#10;T -> T * F | F&#10;F -> ( E ) | id" style="height: 220px;"></textarea>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="mb-3">
+                                <label class="form-label text-white mb-2">Configure Target Input String</label>
+                                <input type="text" class="form-input" id="input-string-editor" placeholder="id + id * id" value="id + id * id">
+                            </div>
+                            <div class="d-flex flex-column gap-3 mt-4">
+                                <button class="btn-glass-primary w-100" id="btn-run-pipeline">
+                                    <i class="bi bi-cpu-fill"></i> Initialize & Analyze Grammar
+                                </button>
+                                <button class="btn-glass w-100" id="btn-export-grammar-json">
+                                    <i class="bi bi-filetype-json"></i> Export Grammar JSON
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="glass-card" id="card-grammar-summary" style="display: none;">
+                    <h4><i class="bi bi-info-circle"></i> Grammar Overview Summary</h4>
+                    <div class="row text-mutated font-mono">
+                        <div class="col-md-6">
+                            <p><strong>Parsed Terminals:</strong> <span id="summary-terminals" class="text-pink">-</span></p>
+                            <p><strong>Parsed Non-Terminals:</strong> <span id="summary-nonterminals" class="text-purple">-</span></p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Start Symbol:</strong> <span id="summary-start" class="text-cyan">-</span></p>
+                            <p><strong>LL(1) Parsable:</strong> <span id="summary-ll1" class="font-bold">-</span></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 2: LEFT RECURSION & FACTORING ELIMINATION -->
+            <div id="panel-cleaning" class="app-panel">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="glass-card h-100">
+                            <h4><i class="bi bi-arrow-return-left"></i> Left Recursion Elimination</h4>
+                            <p class="text-mutated mb-3">Avoids infinite lookups by converting immediate left-recursive loops into right-recursive rules.</p>
+                            
+                            <div class="transformation-section mb-4">
+                                <div>
+                                    <h6 class="text-muted small">Original Grammar</h6>
+                                    <div class="grammar-box" id="lr-original-grammar">E -> E + T | T</div>
+                                </div>
+                                <div class="arrow-icon">➔</div>
+                                <div>
+                                    <h6 class="text-muted small">Right Recursive Result</h6>
+                                    <div class="grammar-box text-pink" id="lr-cleaned-grammar">E -> T E'<br>E' -> + T E' | ε</div>
+                                </div>
+                            </div>
+                            
+                            <h6 class="text-purple border-bottom border-secondary pb-1">Elimination Process Logs</h6>
+                            <div id="lr-steps-container" class="mt-2" style="max-height: 200px; overflow-y: auto;">
+                                <p class="text-muted italic">Click initialize grammar or run analytical pipeline first.</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <div class="glass-card h-100">
+                            <h4><i class="bi bi-node-plus"></i> Common Prefixes Left Factoring</h4>
+                            <p class="text-mutated mb-3">Re-arranges rules sharing initial prefixes to allow predictive lookahead decision paths.</p>
+                            
+                            <div class="transformation-section mb-4">
+                                <div>
+                                    <h6 class="text-muted small">Input Grammar</h6>
+                                    <div class="grammar-box" id="lf-original-grammar">A -> a b c | a b d</div>
+                                </div>
+                                <div class="arrow-icon">➔</div>
+                                <div>
+                                    <h6 class="text-muted small">Factored Grammar</h6>
+                                    <div class="grammar-box text-pink" id="lf-cleaned-grammar">A -> a b A'<br>A' -> c | d</div>
+                                </div>
+                            </div>
+                            
+                            <h6 class="text-purple border-bottom border-secondary pb-1">Factoring Process Logs</h6>
+                            <div id="lf-steps-container" class="mt-2" style="max-height: 200px; overflow-y: auto;">
+                                <p class="text-muted italic">No factoring logs required or pipeline run.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 3: FIRST & FOLLOW SETS -->
+            <div id="panel-firstfollow" class="app-panel">
+                <div class="glass-card">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4><i class="bi bi-layers-half"></i> FIRST and FOLLOW Sets Derivation</h4>
+                        <button class="btn-glass" id="btn-export-first-follow-pdf"><i class="bi bi-filetype-pdf text-purple"></i> Export sets PDF</button>
+                    </div>
+                    <p class="text-mutated mb-4">FIRST sets represent terminals that can begin strings derived from a symbol. FOLLOW sets represent terminals that can immediately follow a symbol during derivations.</p>
+                    
+                    <div id="pdf-export-area">
+                        <h4 class="pdf-only text-primary d-none mb-3">ParseVision LL(1) FIRST and FOLLOW Sets Summary</h4>
+                        <div class="sets-layout">
+                            <div>
+                                <h5 class="text-pink mb-3"><i class="bi bi-box-arrow-in-right"></i> FIRST Sets</h5>
+                                <div id="first-sets-container">
+                                    <!-- FIRST cards inserted here -->
+                                </div>
+                            </div>
+                            <div>
+                                <h5 class="text-cyan mb-3"><i class="bi bi-box-arrow-right"></i> FOLLOW Sets</h5>
+                                <div id="follow-sets-container">
+                                    <!-- FOLLOW cards inserted here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 4: LL(1) PARSING TABLE -->
+            <div id="panel-table" class="app-panel">
+                <div class="glass-card">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4><i class="bi bi-grid-3x3"></i> Predictive parsing table layout</h4>
+                        <button class="btn-glass" id="btn-export-table-csv"><i class="bi bi-filetype-csv text-cyan"></i> Export Table CSV</button>
+                    </div>
+                    <p class="text-mutated mb-3">Cells with red borders contain multiple matches, which labels LL(1) parsing conflicts. Cells are highlighted when executing steps in the simulation simulator.</p>
+                    
+                    <div class="table-responsive">
+                        <table class="parsing-table" id="table-ll1-element">
+                            <thead>
+                                <tr>
+                                    <th>Non-Terminal</th>
+                                    <th>Terminals</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td colspan="2" class="text-muted py-4">No parsed grammar available.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL 5: STRING PARSING SIMULATOR -->
+            <div id="panel-parser" class="app-panel">
+                
+                <!-- Input Pointer Track -->
+                <div class="pointer-outer mb-3">
+                    <div class="pointer-label"><i class="bi bi-arrow-right"></i> Input Buffer:</div>
+                    <div class="input-token-strip" id="input-pointer-strip">
+                        <div class="input-token text-muted">Initialize parser to visualize pointer movement</div>
+                    </div>
+                </div>
+                
+                <!-- Action Banner -->
+                <div class="action-banner" id="parser-action-banner">
+                    <div>
+                        <span class="action-text text-muted small text-uppercase">Current Action Logs</span>
+                        <div class="action-desc" id="parser-action-description">Not Started. Hit Play or Next to start tracing.</div>
+                    </div>
+                    <div class="text-end font-mono" id="parser-step-indicator" style="font-weight: 500; font-size: 1.1rem; color: var(--purple-pastel);">
+                        Step: 0 / 0
+                    </div>
+                </div>
+
+                <div class="parser-visualizer-grid">
+                    
+                    <!-- Left: Stack Column -->
+                    <div>
+                        <h5 class="text-pink mb-2"><i class="bi bi-database"></i> Parser Stack</h5>
+                        <div class="stack-outer">
+                            <div class="stack-container" id="parser-stack-element">
+                                <div class="text-muted text-center py-5">Empty</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Right: Trace Steps controls and Tree area -->
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h5 class="text-purple mb-0"><i class="bi bi-diagram-3"></i> Interactive Parse Tree View</h5>
+                            <button class="btn-glass py-1 px-3" id="btn-export-tree-png"><i class="bi bi-download"></i> Save PNG</button>
+                        </div>
+                        
+                        <!-- Tree Canvas -->
+                        <div class="diagram-workspace mb-3">
+                            <div id="tree-canvas" style="width:100%; height:100%;"></div>
+                        </div>
+                        
+                        <!-- Control Playback Deck -->
+                        <div class="playback-controls">
+                            <button class="btn-glass" id="btn-playback-restart" title="Restart Simulation">
+                                <i class="bi bi-skip-start-fill"></i>
+                            </button>
+                            <button class="btn-glass" id="btn-playback-prev" title="Step Back">
+                                <i class="bi bi-caret-left-fill"></i> Prev
+                            </button>
+                            <button class="btn-glass-primary px-4" id="btn-playback-play" title="Play / Pause Autopick">
+                                <i class="bi bi-play-fill" id="play-icon"></i> <span id="play-text">Play Autotrace</span>
+                            </button>
+                            <button class="btn-glass" id="btn-playback-next" title="Step Forward">
+                                Next <i class="bi bi-caret-right-fill"></i>
+                            </button>
+                            
+                            <div class="d-flex align-items-center gap-2 ms-4">
+                                <span class="small text-muted">Delay (ms):</span>
+                                <input type="range" class="form-range" id="slider-playback-speed" min="500" max="3000" step="250" value="1250" style="width: 120px;">
+                                <span class="font-mono text-pink small" id="playback-speed-lbl">1250</span>
+                            </div>
+                        </div>
+                        
+                    </div>
+                </div>
+                
+                <!-- Suggestions Box / Parser errors alerts -->
+                <div class="suggestions-box mt-3" id="parser-suggestions-panel" style="display: none;">
+                    <h6>Parser Suggestions &amp; Corrective Steps</h6>
+                    <ul id="parser-suggestions-list">
+                        <!-- suggestions injected here -->
+                    </ul>
+                </div>
+            </div>
+
+            <!-- PANEL 6: DIAGRAMS HUB -->
+            <div id="panel-diagrams" class="app-panel">
+                <div class="glass-card">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4><i class="bi bi-graph-up-arrow"></i> Interconnected Diagram Workspace</h4>
+                        <div class="btn-group" role="group">
+                            <button type="button" class="btn btn-outline-secondary btn-sm text-pink active" id="btn-diagram-dep">Grammar Dependency</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm text-pink" id="btn-diagram-ff">FIRST/FOLLOW Graph</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm text-pink" id="btn-diagram-flow">Parsing Flowchart</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm text-pink" id="btn-diagram-state">State Diagram</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm text-pink" id="btn-diagram-deriv">Derivations Sequence</button>
+                        </div>
+                    </div>
+                    
+                    <!-- Diagram Box Container -->
+                    <div class="diagram-workspace" id="hub-diagram-box">
+                        <div id="hub-graph-canvas" style="width:100%; height:100%;"></div>
+                        
+                        <!-- Derivation Sequence text cards, visible only when Derivational Sequence tab is active -->
+                        <div id="hub-deriv-text-panel" class="p-4" style="display: none; height: 100%; overflow-y: auto; background: rgba(13,10,26,0.9);">
+                            <div class="derivation-container">
+                                <div>
+                                    <h5 class="text-pink border-bottom border-secondary pb-2 mb-3">Leftmost Derivation Sequence</h5>
+                                    <div id="leftmost-derivation-list">
+                                        <p class="text-muted italic">Initialize parsing simulation on simulation tab to view derivation steps.</p>
+                                    </div>
+                                </div>
+                                <div>
+                                    <h5 class="text-purple border-bottom border-secondary pb-2 mb-3">Rightmost Derivation Sequence</h5>
+                                    <div id="rightmost-derivation-list">
+                                        <p class="text-muted italic">Initialize parsing simulation on simulation tab to view derivation steps.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+        </main>
+    </div>
+
+    <!-- Quick Samples Modal -->
+    <div class="modal fade" id="samplesModal" tabindex="-1" aria-labelledby="samplesModalLabel" aria-hidden="true" style="backdrop-filter: blur(10px);">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content" style="background: rgba(30, 19, 51, 0.95); border: 1px solid var(--glass-border-active); color: var(--text-primary);">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title font-bold text-pink" id="samplesModalLabel"><i class="bi bi-journals"></i> Repository of Compiler Grammar Samples</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" style="max-height: 480px; overflow-y: auto;">
+                    <div class="list-group list-group-flush" id="modal-samples-list">
+                        <!-- samples dynamic loading -->
+                        <div class="text-center py-4">
+                            <div class="spinner-border text-pink" role="status"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn-glass-danger" data-bs-dismiss="modal">Close Menu</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Load Bootstrap 5 JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Custom scripts files -->
+    <script src="{{ url_for('static', filename='tree.js') }}"></script>
+    <script src="{{ url_for('static', filename='graph.js') }}"></script>
+    <script src="{{ url_for('static', filename='animation.js') }}"></script>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
